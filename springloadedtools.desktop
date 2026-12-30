@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=Krita/PythonPlugin
+X-KDE-Library=springloadedtools
+X-Python-2-Compatible=false
+Name=Spring-Loaded Tools
+Comment=Hold a tool, modifier-shortcut, or eraser key to use it temporarily and release to switch back; a quick tap switches permanently.
+X-KDE-PluginInfo-Name=springloadedtools
+X-KDE-PluginInfo-Version=1.0.0
+X-KDE-PluginInfo-Category=Tools
+X-KDE-PluginInfo-License=GPL-3.0-or-later
+X-KDE-PluginInfo-Author=Spring-Loaded Tools contributors
