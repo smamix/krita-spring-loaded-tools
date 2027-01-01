@@ -8,7 +8,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 from krita import Krita, Extension
 
 #: Plugin version (kept in sync with springloadedtools.desktop and the git tag).
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 
 class SpringLoadedTools(Extension):
@@ -16,8 +16,9 @@ class SpringLoadedTools(Extension):
     # Checkable mode-toggle actions that are spring-loaded like the tools
     # (hold = temporary state, release after a long hold = restore previous).
     MODE_ACTION_IDS = ("erase_action",)
-    # Tool shortcuts are limited to one letter/digit, optionally with Shift.
-    # Never touch Ctrl/Alt/Meta shortcuts, Space pan, X/D colors, etc.
+    # Tool shortcuts resolve to a single letter/digit key with any standard
+    # modifier combination (Shift/Ctrl/Alt/Meta). Keys not bound to a tool or
+    # eraser (Space pan, X/D color swaps, ...) never enter the shortcut maps.
 
     def __init__(self, parent):
         super(SpringLoadedTools, self).__init__(parent)
@@ -28,6 +29,7 @@ class SpringLoadedTools(Extension):
         self.shortcut_map = {}        # PortableText shortcut -> tool_id
         self.tool_actions = {}        # tool_id -> QAction (may be None)
         self.mode_actions = {}        # PortableText shortcut -> checkable mode QAction
+        self._toolbox_buttons = []    # cached KoToolBoxButton list from the last refresh
         self._toggle_actions = []
         self._filter_installed = False
         self._timer = None
@@ -246,7 +248,9 @@ class SpringLoadedTools(Extension):
         k = self.krita
         shortcut_map = {}
         tool_actions = {}
-        for b in self._buttons_for_active_window():
+        buttons = self._buttons_for_active_window()
+        self._toolbox_buttons = buttons
+        for b in buttons:
             try:
                 tool_id = b.objectName()
             except RuntimeError:
@@ -280,8 +284,30 @@ class SpringLoadedTools(Extension):
                 mode_actions[s] = act
         self.mode_actions = mode_actions
 
+    def _tool_buttons(self):
+        """Cached toolbox buttons; rebuild the cache if it is empty or destroyed."""
+        cached = getattr(self, "_toolbox_buttons", None)
+        if cached:
+            alive = []
+            destroyed = False
+            for b in cached:
+                try:
+                    b.objectName()  # raises RuntimeError once the C++ button is gone
+                    alive.append(b)
+                except RuntimeError:
+                    destroyed = True
+                    continue
+            if not destroyed:
+                return cached
+            if alive:
+                self._toolbox_buttons = alive
+                return alive
+        fresh = self._buttons_for_active_window()
+        self._toolbox_buttons = fresh
+        return fresh
+
     def current_tool_id(self):
-        for b in self._buttons_for_active_window():
+        for b in self._tool_buttons():
             try:
                 if b.isChecked():
                     return b.objectName()
@@ -297,8 +323,9 @@ class SpringLoadedTools(Extension):
                 return True
         except Exception:
             pass
-        # Prefer clicking the toolbox button for the active window (native Krita path)
-        for b in self._buttons_for_active_window():
+        # Prefer clicking the toolbox button for the active window (native Krita path).
+        # Reuse the cached button list so a revert does not re-walk every widget.
+        for b in self._tool_buttons():
             try:
                 if b.objectName() == tool_id and b.isEnabled():
                     b.click()
@@ -393,24 +420,33 @@ class SpringLoadedTools(Extension):
             if not self.enabled:
                 return False
             k = event.key()
+
+            # Fast path for the auto-repeat overrides of a key already held:
+            # no key-sequence build or context walk is needed.
+            existing = self.active_presses.get(k)
+            if existing is not None:
+                # Keep suppressing a mode toggle so its native shortcut cannot
+                # fire repeatedly while the key is held.
+                if existing.get("kind") == "mode":
+                    event.accept()
+                    return True
+                return False
+
             combo_str = self._combo_from_key(k, int(event.modifiers()))
             if not combo_str:
                 return False
 
-            existing = self.active_presses.get(k)
-            if existing is not None:
-                # Auto-repeat override while held: keep suppressing a mode
-                # toggle (its native shortcut would otherwise fire repeatedly).
-                if existing.get("kind") == "mode":
-                    event.accept()
-                    return True
+            # Resolve the binding first so keys unrelated to tools/eraser skip
+            # the (comparatively expensive) focus-widget context walk.
+            mode_act = self.mode_actions.get(combo_str)
+            tool_id = self.shortcut_map.get(combo_str)
+            if mode_act is None and tool_id is None:
                 return False
 
             if not self._context_allows_spring():
                 return False
 
             # ---- Checkable mode toggle (eraser E, ...) ----
-            mode_act = self.mode_actions.get(combo_str)
             if mode_act is not None:
                 prev_checked = bool(mode_act.isChecked())
                 # Apply the temporary ON state now; we swallow the native toggle.
@@ -429,18 +465,16 @@ class SpringLoadedTools(Extension):
                 return True  # override the native shortcut for this press
 
             # ---- Tool shortcut: observe only; Krita switches natively ----
-            if combo_str in self.shortcut_map:
-                tool_id = self.shortcut_map[combo_str]
-                try:
-                    prev_tool = self.current_tool_id()
-                except Exception:
-                    prev_tool = None
-                self.active_presses[k] = {
-                    "kind": "tool",
-                    "tool_id": tool_id,
-                    "prev_tool": prev_tool,
-                    "start": time.monotonic(),
-                }
+            try:
+                prev_tool = self.current_tool_id()
+            except Exception:
+                prev_tool = None
+            self.active_presses[k] = {
+                "kind": "tool",
+                "tool_id": tool_id,
+                "prev_tool": prev_tool,
+                "start": time.monotonic(),
+            }
         except Exception:
             return False
         return False
