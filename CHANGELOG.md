@@ -5,6 +5,28 @@ The version in `springloadedtools/__init__.py` (`__version__`),
 `springloadedtools.desktop` (`X-KDE-PluginInfo-Version`), the release zip name,
 and the Git tag are kept in sync.
 
+## [1.0.1] - 2027-01-01
+
+Performance-only update; no intended behavior change.
+
+### Changed
+
+- Cache the toolbox button list discovered by the periodic refresh and reuse it
+  for current-tool lookups and tool restoration. A hold/release cycle previously
+  re-walked every widget in Krita several times via `QApplication.allWidgets()`;
+  it now iterates the cached toolbox buttons, rebuilding the cache automatically
+  if the cached buttons are destroyed.
+- Resolve the shortcut binding before running the text-field/dialog context walk,
+  so keys not bound to a tool or eraser skip the ancestor walk entirely.
+- Handle auto-repeat `ShortcutOverride` events for an already-held key without
+  rebuilding the key sequence or re-checking the context.
+
+### Fixed
+
+- Corrected an outdated code comment that said modifier shortcuts were ignored;
+  Ctrl/Alt/Meta combinations are and were supported through the portable
+  shortcut mapping.
+
 ## [1.0.0] - 2026-12-30
 
 First public release.
