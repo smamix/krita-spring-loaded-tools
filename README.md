@@ -37,7 +37,7 @@ The same tap/hold behavior works for the **eraser** (`E`), and it works with pla
 
 ### Option A — Install the release zip (recommended)
 
-1. Download `spring-loaded-tools_1.0.0_krita-plugin.zip` from the [Releases](../../releases) page.
+1. Download `spring-loaded-tools_1.0.1_krita-plugin.zip` from the [Releases](../../releases) page.
 2. In Krita: **Tools → Scripts → Import Python Plugin from File…** and select the zip.
 3. Restart Krita.
 4. If prompted, enable **Spring-Loaded Tools** in **Settings → Configure Krita → Python Plugin Manager**, then restart again.
